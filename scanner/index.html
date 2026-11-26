@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shop Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a tool you use while walking a shop floor — huge buttons, one instruction at a time
+   IDEA: a chalk line and a tape measure: you mark the floor, the phone measures
+   PICTURE: the live camera with a floor target, green chalk lines and a mini map of the plan
+   COLOUR and TYPE: shop red #b3262e, chalk green #22c55e for marks, dark glass panels over the camera; Barlow Condensed + Barlow
+   LAYOUT: start screen (steps, saved scan, export) → full-screen AR with instruction on top, big Mark button at the bottom */
+:root{--red:#b3262e;--green:#22c55e;--ink:#f4f2ee;--panel:rgba(16,18,21,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:16px/1.45 Barlow,system-ui,sans-serif;background:#141619;color:var(--ink);-webkit-tap-highlight-color:transparent}
+canvas.xr{display:none}
+#home{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) 18px 40px}
+h1{font:700 40px/1 'Barlow Condensed',sans-serif;margin:0 0 6px}
+h2{font:700 22px/1.1 'Barlow Condensed',sans-serif;margin:26px 0 8px}
+.lead{color:#c9c6c0;margin:0 0 16px}
+.band{background:var(--red);margin:-18px -18px 18px;padding:calc(env(safe-area-inset-top) + 18px) 18px 18px}
+.band .lead{color:#fde7e8}
+.btn{min-height:52px;padding:0 20px;border-radius:12px;border:1px solid #3a3e44;background:#24272c;color:var(--ink);font:600 17px Barlow,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.btn.go{background:var(--green);border-color:var(--green);color:#06210f}
+.btn.big{width:100%;font-size:20px;min-height:60px}
+.btn.warn{color:#fca5a5}
+.btn:disabled{opacity:.45}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.card{background:#1d2024;border:1px solid #2e3237;border-radius:14px;padding:14px;margin-top:12px}
+.stat{display:flex;gap:22px;flex-wrap:wrap}
+.stat b{font:700 30px/1 'Barlow Condensed';display:block}
+.stat span{font-size:13px;color:#a7aab0}
+ol{padding-left:22px;margin:0}ol li{margin:6px 0}
+.list{margin-top:8px}
+.li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #2e3237}
+.li small{color:#a7aab0;display:block}
+.li button{min-height:40px;padding:0 12px;border-radius:8px;border:1px solid #3a3e44;background:none;color:#fca5a5;font:600 14px Barlow}
+.warnbox{background:#3a2a12;border-radius:12px;padding:12px;margin-top:12px;font-size:15px}
+/* AR overlay */
+#ov{position:fixed;inset:0;display:none;color:var(--ink);font-family:Barlow,sans-serif;background:transparent}
+#ov.on{display:block}
+#top{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,0))}
+#msg{font:600 19px/1.25 Barlow,sans-serif;background:var(--panel);border-radius:12px;padding:10px 12px;margin-right:132px;min-height:64px}
+#modes{display:flex;gap:6px;margin-top:8px;overflow-x:auto;margin-right:132px}
+#modes button{flex:none;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid rgba(255,255,255,.35);background:var(--panel);color:#fff;font:600 15px Barlow}
+#modes button.on{background:var(--green);color:#06210f;border-color:var(--green)}
+#mini{position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 10px);width:120px;height:120px;border-radius:12px;background:var(--panel)}
+#cross{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff;opacity:.8}
+#cross::before{left:12px;top:0;width:2px;height:26px}#cross::after{top:12px;left:0;height:2px;width:26px}
+#read{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);background:var(--panel);border-radius:8px;padding:4px 10px;font:700 20px 'Barlow Condensed';white-space:nowrap}
+#read:empty{display:none}
+#bot{position:absolute;left:0;right:0;bottom:0;padding:10px 10px calc(env(safe-area-inset-bottom) + 14px);display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px;align-items:end;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.7))}
+#mark{min-height:84px;border-radius:42px;font:700 26px 'Barlow Condensed';background:var(--green);color:#06210f;border:0}
+#mark:disabled{background:#59606a;color:#cfd3d8}
+#extra{grid-column:1/-1}
+#sheet{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);background:#1b1e22;border-radius:16px;padding:16px;display:none}
+#sheet.on{display:block}
+#sheet label{display:block;font-weight:600;margin:6px 0 4px}
+#sheet input{width:100%;min-height:52px;font:600 22px Barlow;padding:0 14px;border-radius:10px;border:1px solid #3a3e44;background:#101214;color:#fff}
+.step{display:flex;align-items:center;gap:14px;margin-top:8px}
+.step b{font:700 34px 'Barlow Condensed';min-width:40px;text-align:center}
+.step .btn{width:56px;font-size:24px}
+.err{color:#fca5a5;font-weight:600;min-height:20px;margin:6px 0 0}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+</style></head><body>
+<div id="home">
+ <div class="band">
+  <h1>Shop Scanner</h1>
+  <p class="lead">Walk your shop with your phone. Mark the floor at every wall corner and every rack — your phone measures the distances. Then load the file into Tire Map.</p>
+  <div id="support"></div>
+  <button class="btn go big" id="start" type="button" disabled>Checking your phone…</button>
+ </div>
+ <div class="card"><div class="stat" id="stats"></div>
+  <div class="row"><button class="btn" id="exp" type="button">Save scan file</button><button class="btn" id="share" type="button" hidden>Share file</button><button class="btn" id="copy" type="button">Copy scan</button><button class="btn warn" id="clear" type="button">Start over</button></div>
+  <p class="err" id="homeMsg" role="status"></p>
+ </div>
+ <h2>How to scan</h2>
+ <ol>
+  <li>Turn on every light. Black tires in the dark are hard for the camera.</li>
+  <li><b>Pick two spots you can find again</b> — for example the two bottom corners of the big garage door. Every time you start, you mark these first so all your work lines up.</li>
+  <li><b>Walls:</b> walk to each corner of the building and mark the floor where the walls meet, going around in order.</li>
+  <li><b>Racks:</b> face the front of a rack, mark its front-left floor corner, front-right corner, then any spot on the back edge. Type the rack number.</li>
+  <li><b>Loft:</b> under each loft section, mark the floor below its corners the same way.</li>
+  <li>Move slowly, keep the camera pointed at the floor, and stop if it says tracking is lost.</li>
+  <li>Tap <b>Save scan file</b>, then in Tire Map go to <b>Edit layout → Import scan</b>.</li>
+ </ol>
+ <h2>Marked so far</h2>
+ <div class="list" id="list"></div>
+</div>
+
+<div id="ov">
+ <div id="top"><div id="msg"></div><div id="modes"></div></div>
+ <canvas id="mini" width="240" height="240"></canvas>
+ <div id="cross"></div><div id="read"></div>
+ <div id="bot">
+  <button class="btn" id="undo" type="button">Undo</button>
+  <button id="mark" type="button">Mark</button>
+  <button class="btn" id="exit" type="button">Finish</button>
+  <div id="extra"></div>
+ </div>
+ <div id="sheet" role="dialog" aria-label="Name this spot">
+  <div id="sheetTitle" style="font:700 22px 'Barlow Condensed'"></div>
+  <label for="nm">Number on the rack</label>
+  <input id="nm" autocomplete="off" maxlength="16" placeholder="e.g. U-5 or 23">
+  <div id="lvWrap"><label>Shelves (levels)</label><div class="step"><button class="btn" id="lvm" type="button" aria-label="Fewer shelves">−</button><b id="lv">3</b><button class="btn" id="lvp" type="button" aria-label="More shelves">+</button></div></div>
+  <p class="err" id="sheetErr"></p>
+  <div class="row"><button class="btn go" id="okSheet" type="button" style="flex:1">Save</button><button class="btn" id="noSheet" type="button">Redo</button></div>
+ </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='shopScan.v1';
+const blank=()=>({ref:null,walls:[],closed:false,items:[],doors:[],order:[]});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
+if(!S||!Array.isArray(S.walls)||!Array.isArray(S.items))S=blank();S.doors=S.doors||[];S.order=S.order||[];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const r2=v=>Math.round(v*100)/100;
+const fmtLen=m=>`${m.toFixed(2)} m · ${Math.floor(m*3.28084)}′${Math.round((m*39.3701)%12)}″`;
+const KIND={rack:'Rack',loft:'Loft',floor:'Floor spot',door:'Door'};
+
+/* ---------- start screen ---------- */
+function renderHome(){
+ $('#stats').innerHTML='';
+ const st=[[S.walls.length,'wall corners'+(S.closed?' (closed)':'')],[S.items.filter(i=>i.kind==='rack').length,'racks'],[S.items.filter(i=>i.kind==='loft').length,'loft spots'],[S.doors.length,'doors']];
+ for(const[n,l]of st){const d=document.createElement('div');const b=document.createElement('b');b.textContent=n;const s=document.createElement('span');s.textContent=l;d.append(b,s);$('#stats').append(d)}
+ const list=$('#list');list.innerHTML='';
+ const all=[...S.items.map((it,i)=>({t:'i',i,label:`${KIND[it.kind]} ${it.name}`,sub:`${it.w.toFixed(2)} × ${it.d.toFixed(2)} m`+(it.kind==='rack'?` · ${it.levels} shelves`:'')})),...S.doors.map((d,i)=>({t:'d',i,label:'Door '+(d.name||i+1),sub:fmtLen(Math.hypot(d.x2-d.x1,d.z2-d.z1))}))];
+ if(!all.length){const p=document.createElement('p');p.style.color='#a7aab0';p.textContent='Nothing marked yet.';list.append(p)}
+ for(const a of all){const row=document.createElement('div');row.className='li';const t=document.createElement('div');t.textContent=a.label;const sm=document.createElement('small');sm.textContent=a.sub;t.append(sm);const b=document.createElement('button');b.type='button';b.textContent='Delete';let armed=false;
+  b.onclick=()=>{if(!armed){armed=true;b.textContent='Tap again';return}if(a.t==='i')S.items.splice(a.i,1);else S.doors.splice(a.i,1);save();renderHome()};row.append(t,b);list.append(row)}
+ $('#start').textContent=S.ref?'Continue scanning':'Start scanning';
+}
+let clearArmed=false;
+$('#clear').onclick=()=>{if(!clearArmed){clearArmed=true;$('#clear').textContent='Tap again to erase';return}S=blank();save();clearArmed=false;$('#clear').textContent='Start over';renderHome()};
+
+/* export: rotate so the longest wall runs left-right, centre on the building */
+function exportData(){
+ let ang=0;if(S.walls.length>1){let best=0;const n=S.walls.length;for(let i=0;i<(S.closed?n:n-1);i++){const a=S.walls[i],b=S.walls[(i+1)%n];const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L>best){best=L;ang=Math.atan2(b[1]-a[1],b[0]-a[0])}}}
+ const c=Math.cos(-ang),s=Math.sin(-ang);const R=([x,z])=>[x*c-z*s,x*s+z*c];
+ const pts=[...S.walls,...S.items.map(i=>[i.x,i.z]),...S.doors.flatMap(d=>[[d.x1,d.z1],[d.x2,d.z2]])].map(R);
+ let cx=0,cz=0;if(pts.length){const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);cx=(Math.min(...xs)+Math.max(...xs))/2;cz=(Math.min(...zs)+Math.max(...zs))/2}
+ const T=p=>{const q=R(p);return[r2(q[0]-cx),r2(q[1]-cz)]};
+ const racks=S.items.map(i=>{const a=i.rot*Math.PI/180;const f=R([Math.sin(a),Math.cos(a)]);const[x,z]=T([i.x,i.z]);return{name:i.name,kind:i.kind,levels:i.levels,x,z,rot:Math.round(((Math.atan2(f[0],f[1])*180/Math.PI)+360)%360),w:r2(i.w),d:r2(i.d)}});
+ const doors=S.doors.map(d=>{const[a,b]=T([d.x1,d.z1]),[e,f]=T([d.x2,d.z2]);return{name:d.name||'',x1:a,z1:b,x2:e,z2:f}});
+ return{type:'tiremap-scan',version:1,created:new Date().toISOString(),closed:S.closed,walls:S.walls.map(T),doors,racks}}
+const fileText=()=>JSON.stringify(exportData(),null,1);
+const msgHome=t=>{$('#homeMsg').textContent=t};
+$('#exp').onclick=()=>{const b=new Blob([fileText()],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='shop-scan.json';document.body.append(a);a.click();a.remove();msgHome('Saved shop-scan.json to your Downloads.')};
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(fileText());msgHome('Copied. Paste it into Tire Map → Edit layout → Import scan.')}catch{msgHome("Couldn't copy — use Save scan file instead.")}};
+if(navigator.canShare&&navigator.canShare({files:[new File(['x'],'a.json',{type:'application/json'})]})){$('#share').hidden=false;$('#share').onclick=async()=>{try{await navigator.share({files:[new File([fileText()],'shop-scan.json',{type:'application/json'})],title:'Shop scan'})}catch{}}}
+
+/* ---------- AR ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.domElement.className='xr';document.body.append(renderer.domElement);
+renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;
+const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.01,100);
+scene.add(new THREE.HemisphereLight(0xffffff,0x444444,1));
+const reticle=new THREE.Mesh(new THREE.RingGeometry(.07,.1,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x22c55e}));reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
+const savedG=new THREE.Group();scene.add(savedG);let drawG=new THREE.Group();savedG.add(drawG);
+const band=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xffffff}));band.visible=false;scene.add(band);
+const BOX=new THREE.BoxGeometry(1,1,1);
+const M={wall:new THREE.MeshBasicMaterial({color:0x22c55e}),rack:new THREE.MeshBasicMaterial({color:0xf59e0b,transparent:true,opacity:.25,depthWrite:false}),loft:new THREE.MeshBasicMaterial({color:0xef4444,transparent:true,opacity:.3,depthWrite:false}),floor:new THREE.MeshBasicMaterial({color:0xfacc15,transparent:true,opacity:.35,depthWrite:false}),door:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.6}),pt:new THREE.MeshBasicMaterial({color:0xffffff}),ref:new THREE.MeshBasicMaterial({color:0x60a5fa})};
+const DOT=new THREE.SphereGeometry(.05,12,8);
+function label(text){const c=document.createElement('canvas');c.width=256;c.height=80;const g=c.getContext('2d');g.fillStyle='rgba(0,0,0,.75)';g.fillRect(0,0,256,80);g.fillStyle='#fff';g.font='700 48px "Barlow Condensed", sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,42,240);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(.6,.19,1);return s}
+const box=(mat,x,y,z,sx,sy,sz,ry=0)=>{const m=new THREE.Mesh(BOX,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.y=ry;drawG.add(m);return m};
+function seg(a,b,mat,h=.04){const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.01)return;box(mat,(a[0]+b[0])/2,h/2,(a[1]+b[1])/2,L,h,.04,Math.atan2(-(b[1]-a[1]),b[0]-a[0]))}
+const itemH=it=>it.kind==='rack'?.1+it.levels*1.05:it.kind==='loft'?3.5:.05;
+function redraw(){savedG.remove(drawG);drawG.traverse(o=>{if(o.isSprite){o.material.map.dispose();o.material.dispose()}});drawG=new THREE.Group();savedG.add(drawG);
+ const W=S.walls;for(let i=0;i<W.length;i++){box(M.wall,W[i][0],.6,W[i][1],.04,1.2,.04);if(i<W.length-1)seg(W[i],W[i+1],M.wall)}if(S.closed&&W.length>2)seg(W[W.length-1],W[0],M.wall);
+ for(const it of S.items){const a=it.rot*Math.PI/180;const H=itemH(it);const y0=it.kind==='loft'?3.2:0;const hh=it.kind==='loft'?.3:H;
+  const m=box(M[it.kind],it.x,y0+hh/2,it.z,it.w,hh,it.d,a);const e=new THREE.LineSegments(new THREE.EdgesGeometry(BOX),new THREE.LineBasicMaterial({color:it.kind==='loft'?0xef4444:0xf59e0b}));e.position.copy(m.position);e.scale.copy(m.scale);e.rotation.y=a;drawG.add(e);
+  const lb=label(it.name);lb.position.set(it.x,y0+hh+.25,it.z);drawG.add(lb)}
+ for(const d of S.doors){seg([d.x1,d.z1],[d.x2,d.z2],M.door,2.4)}
+ if(S.ref)for(const p of[S.ref.A,S.ref.B]){const s=new THREE.Mesh(DOT,M.ref);s.position.set(p[0],.05,p[1]);drawG.add(s)}
+ for(const p of pend){const s=new THREE.Mesh(DOT,M.pt);s.position.set(p[0],.05,p[1]);drawG.add(s)}}
+
+/* frames: "saved" plan coordinates vs this AR session's coordinates, tied together by spots A and B */
+let xf=null;const ang=(x,z)=>Math.atan2(z,x);
+function setXf(a,b){if(!S.ref){S.ref={A:[a.x,a.z],B:[b.x,b.z]};xf={phi:0,A:S.ref.A,a,fy:a.y};save()}else{const A=S.ref.A,B=S.ref.B;const phi=ang(B[0]-A[0],B[1]-A[1])-ang(b.x-a.x,b.z-a.z);xf={phi,A,a,fy:a.y}}
+ const c=Math.cos(-xf.phi),s=Math.sin(-xf.phi);savedG.rotation.y=xf.phi;savedG.position.set(a.x-(xf.A[0]*c-xf.A[1]*s),a.y,a.z-(xf.A[0]*s+xf.A[1]*c))}
+function toSaved(p){const dx=p.x-xf.a.x,dz=p.z-xf.a.z,c=Math.cos(xf.phi),s=Math.sin(xf.phi);return[xf.A[0]+dx*c-dz*s,xf.A[1]+dx*s+dz*c]}
+
+/* modes and steps */
+let mode='align',pend=[],alignPts=[],hit=null,floorWarn=false,trackLost=false,session=null,refSpace=null,hitSrc=null,camPos=null,camFwd=null;
+const MODES=[['walls','Walls'],['rack','Rack'],['loft','Loft'],['floor','Floor spot'],['door','Door']];
+function setMode(m){if(mode==='align')return;mode=m;pend=[];redraw();ui()}
+function instruction(){
+ if(mode==='align')return S.ref&&!S.alignedOnce?(alignPts.length?'Now aim at spot B and press Mark.':'Line up with your saved scan: aim the cross at spot A and press Mark.'):(alignPts.length?'Now aim at spot B (your second spot) and press Mark.':'Pick two spots you can find again — like the two bottom corners of the garage door. Aim at spot A and press Mark.');
+ if(mode==='walls')return S.closed?'Outline is closed. Tap Rack to start marking racks.':`Walk to each corner of the building and mark the floor where the walls meet, in order. ${S.walls.length} corner${S.walls.length===1?'':'s'} so far.`;
+ if(mode==='door')return pend.length?'Now mark the other side of the door opening.':'Mark one side of the door opening, on the floor.';
+ const what=mode==='loft'?'the loft section':mode==='floor'?'the floor spot':'the rack';
+ return['Face the FRONT of '+what+'. Mark the floor at its front-left corner.','Now its front-right corner.','Now any spot along the back edge.'][pend.length]||''}
+function ui(){$('#msg').textContent=trackLost?'Tracking lost — move slowly and point the camera at the floor.':floorWarn?"That's not the floor — aim lower, at the concrete.":instruction();
+ const md=$('#modes');md.innerHTML='';if(mode!=='align')for(const[k,l]of MODES){const b=document.createElement('button');b.type='button';b.textContent=l;b.className=k===mode?'on':'';b.onclick=()=>setMode(k);md.append(b)}
+ const ex=$('#extra');ex.innerHTML='';
+ if(mode==='walls'&&!S.closed&&S.walls.length>=3){const b=document.createElement('button');b.type='button';b.className='btn';b.style.width='100%';b.textContent='Close the outline (back to first corner)';b.onclick=()=>{S.closed=true;S.order.push('c');save();redraw();setMode('rack')};ex.append(b)}
+ if(mode==='walls'&&S.closed){const b=document.createElement('button');b.type='button';b.className='btn';b.style.width='100%';b.textContent='Reopen outline to add corners';b.onclick=()=>{S.closed=false;save();redraw();ui()};ex.append(b)}
+ $('#mark').disabled=!hit||floorWarn||trackLost}
+function mark(){if(!hit||floorWarn||trackLost)return;if(navigator.vibrate)navigator.vibrate(30);
+ if(mode==='align'){alignPts.push(hit.clone());if(alignPts.length===2){const[a,b]=alignPts;const dNew=Math.hypot(b.x-a.x,b.z-a.z);
+   if(dNew<.5){alignPts=[];toast('Spots A and B need to be at least half a metre apart.');ui();return}
+   let note='';if(S.ref){const dOld=Math.hypot(S.ref.B[0]-S.ref.A[0],S.ref.B[1]-S.ref.A[1]);const off=Math.abs(dOld-dNew);if(off>.25){alignPts=[];toast(`That's ${Math.round(off*100)} cm off from last time. Mark spot A and B again, carefully.`);ui();return}note=` (within ${Math.round(off*100)} cm)`}
+   setXf(a,b);S.alignedOnce=true;mode=S.closed?'rack':'walls';redraw();toast('Lined up'+note+'.')}ui();return}
+ const p=toSaved(hit);
+ if(mode==='walls'){if(S.closed){toast('Outline is closed — reopen it to add corners.');return}S.walls.push([r2(p[0]),r2(p[1])]);S.order.push('w');save();redraw();ui();return}
+ pend.push(p);redraw();
+ if(mode==='door'&&pend.length===2){const[a,b]=pend;pend=[];if(Math.hypot(b[0]-a[0],b[1]-a[1])<.5){toast('Too narrow — try again.');redraw();ui();return}S.doors.push({name:'',x1:r2(a[0]),z1:r2(a[1]),x2:r2(b[0]),z2:r2(b[1])});S.order.push('d');save();redraw();ui();return}
+ if(mode!=='door'&&pend.length===3)openSheet();ui()}
+function itemFrom3([p1,p2,p3]){const ux=p2[0]-p1[0],uz=p2[1]-p1[1],w=Math.hypot(ux,uz);if(w<.3)return null;const vx=-uz/w,vz=ux/w;const s=(p3[0]-p1[0])*vx+(p3[1]-p1[1])*vz,d=Math.abs(s);if(d<.2)return null;const sg=s<0?-1:1,bx=sg*vx,bz=sg*vz;
+ return{x:r2((p1[0]+p2[0])/2+bx*d/2),z:r2((p1[1]+p2[1])/2+bz*d/2),rot:Math.round(((Math.atan2(-bx,-bz)*180/Math.PI)+360)%360),w:r2(w),d:r2(d)}}
+let lv=3;
+function openSheet(){const g=itemFrom3(pend);if(!g){pend=[];redraw();toast('Those points are too close together — mark it again.');ui();return}
+ $('#sheetTitle').textContent=`${KIND[mode]}: ${g.w.toFixed(2)} m long, ${g.d.toFixed(2)} m deep`;$('#nm').value='';$('#sheetErr').textContent='';lv=mode==='rack'?3:1;$('#lv').textContent=lv;$('#lvWrap').hidden=mode!=='rack';
+ $('#nm').placeholder=mode==='rack'?'e.g. U-5 or 23':mode==='loft'?'e.g. M-1':'e.g. Floor A';$('#sheet').classList.add('on');$('#nm').focus()}
+$('#lvm').onclick=()=>{lv=Math.max(1,lv-1);$('#lv').textContent=lv};$('#lvp').onclick=()=>{lv=Math.min(6,lv+1);$('#lv').textContent=lv};
+$('#noSheet').onclick=()=>{pend=[];$('#sheet').classList.remove('on');redraw();ui()};
+$('#okSheet').onclick=()=>{const name=$('#nm').value.trim().slice(0,16);if(!name){$('#sheetErr').textContent='Type the number written on it.';return}if(!/^[\w .~:@+-]+$/.test(name)){$('#sheetErr').textContent='Use letters, numbers, spaces and dashes only.';return}
+ if(S.items.some(i=>i.name.toLowerCase()===name.toLowerCase())){$('#sheetErr').textContent=name+' is already marked. Delete it on the start screen to redo it.';return}
+ const g=itemFrom3(pend);S.items.push({name,kind:mode,levels:mode==='rack'?lv:1,...g});S.order.push('i');pend=[];save();$('#sheet').classList.remove('on');redraw();toast(name+' saved');ui()};
+$('#undo').onclick=()=>{if(mode==='align'){alignPts=[];ui();return}if(pend.length){pend.pop();redraw();ui();return}const t=S.order.pop();if(t==='w')S.walls.pop();else if(t==='i')S.items.pop();else if(t==='d')S.doors.pop();else if(t==='c')S.closed=false;save();redraw();ui()};
+$('#mark').onclick=mark;$('#exit').onclick=()=>{if(session)session.end()};
+let tt;function toast(t){const m=$('#msg');m.textContent=t;clearTimeout(tt);tt=setTimeout(ui,2600)}
+
+/* mini map of the plan, in saved coordinates */
+const mini=$('#mini'),mg=mini.getContext('2d');
+function drawMini(){const W=240;mg.clearRect(0,0,W,W);const pts=[...S.walls,...S.items.map(i=>[i.x,i.z])];let me=null,fw=null;if(xf&&camPos){me=toSaved(camPos);fw=[camFwd.x*Math.cos(xf.phi)-camFwd.z*Math.sin(xf.phi),camFwd.x*Math.sin(xf.phi)+camFwd.z*Math.cos(xf.phi)];pts.push(me)}
+ if(!pts.length)return;const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);const cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;const span=Math.max(6,Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))*1.15;const k=(W-20)/span;const P=p=>[W/2+(p[0]-cx)*k,W/2+(p[1]-cz)*k];
+ mg.lineWidth=3;mg.strokeStyle='#22c55e';mg.beginPath();S.walls.forEach((p,i)=>{const q=P(p);i?mg.lineTo(q[0],q[1]):mg.moveTo(q[0],q[1])});if(S.closed)mg.closePath();mg.stroke();
+ for(const it of S.items){const q=P([it.x,it.z]);mg.save();mg.translate(q[0],q[1]);mg.rotate(-it.rot*Math.PI/180);mg.fillStyle=it.kind==='loft'?'rgba(239,68,68,.55)':it.kind==='floor'?'rgba(250,204,21,.6)':'#f59e0b';mg.fillRect(-it.w*k/2,-it.d*k/2,it.w*k,it.d*k);mg.restore()}
+ mg.strokeStyle='#fff';mg.lineWidth=3;for(const d of S.doors){const a=P([d.x1,d.z1]),b=P([d.x2,d.z2]);mg.beginPath();mg.moveTo(a[0],a[1]);mg.lineTo(b[0],b[1]);mg.stroke()}
+ if(me){const q=P(me);mg.fillStyle='#60a5fa';mg.beginPath();mg.arc(q[0],q[1],7,0,7);mg.fill();const l=Math.hypot(fw[0],fw[1])||1;mg.strokeStyle='#60a5fa';mg.beginPath();mg.moveTo(q[0],q[1]);mg.lineTo(q[0]+fw[0]/l*18,q[1]+fw[1]/l*18);mg.stroke()}}
+
+let lastMini=0;const tmp=new THREE.Vector3(),q=new THREE.Quaternion();
+function onFrame(t,frame){if(!frame)return;const pose=frame.getViewerPose(refSpace);const lost=!pose||pose.emulatedPosition;if(lost!==trackLost){trackLost=lost;ui()}
+ if(pose){const p=pose.transform.position,o=pose.transform.orientation;camPos={x:p.x,y:p.y,z:p.z};q.set(o.x,o.y,o.z,o.w);camFwd=new THREE.Vector3(0,0,-1).applyQuaternion(q)}
+ let h=null;if(hitSrc){const res=frame.getHitTestResults(hitSrc);for(const r of res){const hp=r.getPose(refSpace);if(!hp)continue;const m=new THREE.Matrix4().fromArray(hp.transform.matrix);const up=new THREE.Vector3(m.elements[4],m.elements[5],m.elements[6]);if(up.y<.85)continue;reticle.matrix.copy(m);h=new THREE.Vector3().setFromMatrixPosition(m);break}}
+ const fw=!!(h&&xf&&Math.abs(h.y-xf.fy)>.35);if(!!h!==!!hit||fw!==floorWarn){hit=h;floorWarn=fw;ui()}hit=h;reticle.visible=!!h;reticle.material.color.set(fw?0xf97316:0x22c55e);
+ const last=mode==='walls'&&S.walls.length&&!S.closed?S.walls[S.walls.length-1]:pend.length?pend[pend.length-1]:null;
+ if(h&&last&&xf){tmp.set(last[0],0,last[1]);savedG.localToWorld(tmp);band.geometry.setFromPoints([tmp.clone(),h]);band.visible=true;$('#read').textContent=fmtLen(Math.hypot(h.x-tmp.x,h.z-tmp.z))}else{band.visible=false;$('#read').textContent=''}
+ if(t-lastMini>150){lastMini=t;drawMini()}renderer.render(scene,camera)}
+
+async function startAR(){try{
+  session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('#ov')}});
+  $('#ov').classList.add('on');renderer.xr.setReferenceSpaceType('local');await renderer.xr.setSession(session);refSpace=renderer.xr.getReferenceSpace();
+  const viewer=await session.requestReferenceSpace('viewer');hitSrc=await session.requestHitTestSource({space:viewer});
+  mode='align';alignPts=[];pend=[];xf=null;S.alignedOnce=false;savedG.position.set(0,0,0);savedG.rotation.set(0,0,0);redraw();ui();
+  session.addEventListener('end',()=>{renderer.setAnimationLoop(null);session=null;hitSrc=null;$('#ov').classList.remove('on');$('#sheet').classList.remove('on');save();renderHome()});
+  renderer.setAnimationLoop(onFrame)}catch(e){$('#ov').classList.remove('on');msgHome("Couldn't start the camera: "+(e&&e.message||e)+'. Allow camera access and try again.')}}
+$('#start').onclick=startAR;
+
+/* can this phone do it? */
+(async()=>{const sup=$('#support');const no=t=>{const d=document.createElement('div');d.className='warnbox';d.textContent=t;sup.append(d);$('#start').textContent='AR not available';$('#start').disabled=true};
+ if(!window.isSecureContext)return no('Open this page from its https:// link — the camera only works on a secure page.');
+ if(!navigator.xr)return no('This browser can’t do AR. Use Chrome on an Android phone that has “Google Play Services for AR” installed.');
+ let ok=false;try{ok=await navigator.xr.isSessionSupported('immersive-ar')}catch{}
+ if(!ok)return no('This phone doesn’t support AR in the browser. Update Chrome and install “Google Play Services for AR” from the Play Store, then reload.');
+ $('#start').disabled=false;renderHome()})();
+renderHome();
+}
+</script>
+</body></html>
